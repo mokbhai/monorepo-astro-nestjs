@@ -378,8 +378,8 @@ test('api bootstrap does not require an exported DATABASE_URL — a .env file is
   // the fix it guards is reverted, regardless of what ran before it.
   // Built through Turbo so the local packages the api requires exist too.
   await execFileAsync(
-    'corepack',
-    ['pnpm', 'turbo', 'build', '--filter=@workspace-starter/api...'],
+    'pnpm',
+    ['turbo', 'build', '--filter=@workspace-starter/api...'],
     { cwd: fileURLToPath(rootDir) },
   );
 
