@@ -1,5 +1,11 @@
 # Migrating an existing app to `@jainparichay/*` shared packages
 
+> **This template no longer consumes the published packages.** `db`, `i18n`, and
+> `config-typescript` are local workspaces under `packages/` again. This guide
+> applies to other apps that want the published `@jainparichay/*` packages, which
+> need a GitHub Packages token. Where it cites this repo as the worked example,
+> that refers to its history (commit `3bac70f`).
+
 ## Who this is for
 
 You maintain an app that still carries its own local copies of what are now

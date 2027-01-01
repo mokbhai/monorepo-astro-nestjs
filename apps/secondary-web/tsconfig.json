@@ -1,5 +1,5 @@
 {
-  "extends": "@jainparichay/config-typescript/astro.json",
+  "extends": "@workspace-starter/config-typescript/astro.json",
   "compilerOptions": {
     "declaration": false,
     "declarationMap": false

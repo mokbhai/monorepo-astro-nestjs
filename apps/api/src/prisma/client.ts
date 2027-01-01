@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
-import { createDatabaseClient } from '@jainparichay/db';
+import { createDatabaseClient } from '@workspace-starter/db';
 
-// `@jainparichay/db@0.2.1` ships a `require` condition alongside `import`, so
+// `@workspace-starter/db` ships a `require` condition alongside `import`, so
 // this CommonJS app can depend on it directly — no dynamic `import()`
 // gymnastic needed. `createDatabaseClient` calls `requireDatabaseUrl`
 // eagerly, so this throws at import time when `DATABASE_URL` is unset,

@@ -57,28 +57,12 @@ stay in sync.
 
 ## Registry authentication for container builds
 
-`@jainparichay/*` packages are fetched from GitHub Packages during the image
-build, which requires a token even though the packages are public. Both
-`apps/api/Dockerfile` and `apps/web-host/Dockerfile`:
-
-- expect a `node_auth_token` BuildKit secret (`--secret id=node_auth_token`,
-  or the `secrets:` block already wired in `docker-compose.yml` reading the
-  `NODE_AUTH_TOKEN` environment variable),
-- write it to `/root/.npmrc` only for the duration of the `pnpm fetch` /
-  `pnpm deploy` layers that need it, then remove it in the same layer so the
-  token never persists in an image layer, and
-- fail fast with an explicit error if the secret is empty, rather than a
-  45-second-later unattributed 401.
-
-Build with `docker build --secret id=node_auth_token,env=NODE_AUTH_TOKEN ...`
-or `NODE_AUTH_TOKEN=<token> docker compose build`. The committed `.npmrc`
-supplies only the `@jainparichay:registry` mapping; it never carries the
-token itself.
+Neither image needs a registry token: every dependency is public on npm or lives in `packages/`.
 
 ## Regenerating the Prisma Client after `pnpm deploy`
 
 `apps/api` owns its Prisma schema (`apps/api/prisma/`) and its own
-`prisma.config.ts`; `@jainparichay/db` ships no schema of its own, only the
+`prisma.config.ts`; `@workspace-starter/db` ships no schema of its own, only the
 `createDatabaseClient` connection mechanism `apps/api/src/prisma/client.ts`
 wraps around it. `pnpm deploy --legacy` rebuilds `node_modules` from the
 content-addressable store, which discards whatever Prisma Client was

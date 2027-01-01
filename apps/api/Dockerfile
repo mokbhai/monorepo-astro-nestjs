@@ -1,16 +1,18 @@
-FROM node:22-slim AS build
+FROM node:26-slim AS build
 
 WORKDIR /repo
 
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 
-# The Corepack bundled with node:22-slim predates the pinned pnpm and can fail
-# to verify its registry signature. Install the same Corepack that CI pins so
-# container builds resolve the packageManager version deterministically.
-RUN npm install --global corepack@0.34.7 && corepack enable
+# Node 26 images ship without Corepack, which provides the pinned pnpm. Install
+# the same Corepack that CI pins so container builds resolve the packageManager
+# version deterministically.
+RUN npm install --global corepack@0.37.0 && corepack enable
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json .npmrc ./
 COPY apps/api/package.json apps/api/package.json
+# The local workspace packages apps/api depends on.
+COPY packages packages
 
 # apps/api's postinstall runs `prisma generate` directly against its own
 # schema, so the schema must exist on disk before `pnpm install` below
@@ -20,38 +22,20 @@ COPY apps/api/package.json apps/api/package.json
 COPY apps/api/prisma apps/api/prisma
 COPY apps/api/prisma.config.ts apps/api/prisma.config.ts
 
-# `@jainparichay/*` is fetched from GitHub Packages, which requires auth. The
-# committed .npmrc supplies only the registry mapping (see Task 8); the
-# credential itself is mounted as a BuildKit secret and written to a
-# user-level npmrc that pnpm trusts, then removed in the same layer so it
-# never persists in an image layer. Fail fast (rather than ~45s later with an
-# unattributed 401) if the secret is empty, which happens when NODE_AUTH_TOKEN
-# isn't set when invoking `docker build`/`docker compose build`.
-RUN --mount=type=secret,id=node_auth_token \
-    tok="$(cat /run/secrets/node_auth_token)"; \
-    [ -n "$tok" ] || { echo "error: NODE_AUTH_TOKEN must be set to fetch @jainparichay/* from GitHub Packages" >&2; exit 1; }; \
-    printf '//npm.pkg.github.com/:_authToken=%s\n' "$tok" > /root/.npmrc \
- && pnpm install --frozen-lockfile \
- && rm -f /root/.npmrc
+RUN pnpm install --frozen-lockfile
 
 COPY . .
 
 # Once the rest of the workspace (apps/web, apps/web-host, ...) lands on disk,
 # pnpm's automatic pre-run dependency check (`verify-deps-before-run`, on by
 # default) notices those importers now exist and silently re-installs the
-# full workspace before `turbo` runs — which needs registry auth again, for
-# the same reason as the install above. That implicit re-install is not
+# full workspace before `turbo` runs. That implicit re-install is not
 # `--frozen-lockfile` on its own, so make one explicit here: it's a no-op
 # when the manifests and lockfile already agree, and it fails loudly instead
 # of silently re-resolving against a stale lockfile if they ever don't.
-RUN --mount=type=secret,id=node_auth_token \
-    tok="$(cat /run/secrets/node_auth_token)"; \
-    [ -n "$tok" ] || { echo "error: NODE_AUTH_TOKEN must be set to fetch @jainparichay/* from GitHub Packages" >&2; exit 1; }; \
-    printf '//npm.pkg.github.com/:_authToken=%s\n' "$tok" > /root/.npmrc \
- && pnpm install --frozen-lockfile \
+RUN pnpm install --frozen-lockfile \
  && pnpm turbo build --filter=@workspace-starter/api... \
- && pnpm deploy --legacy --filter @workspace-starter/api --prod /app \
- && rm -f /root/.npmrc
+ && pnpm deploy --legacy --filter @workspace-starter/api --prod /app
 
 # `pnpm deploy` rebuilds /app/node_modules from the content-addressable store,
 # which discards the Prisma Client generated during the build. The generator
@@ -63,7 +47,7 @@ RUN --mount=type=secret,id=node_auth_token \
 RUN cd -P /app \
  && PATH="$PWD/node_modules/.bin:$PATH" prisma generate
 
-FROM node:22-slim AS runtime
+FROM node:26-slim AS runtime
 
 WORKDIR /app
 

@@ -6,22 +6,19 @@ PNPM workspaces let the repository manage multiple apps and packages from one lo
 
 ## Workspace Layout
 
-- `apps/*` contains runnable applications (`web`, `secondary-web`, `web-host`, `api`). These are the only local workspace members by default.
-- Shared libraries — `@jainparichay/i18n`, `@jainparichay/storage`, `@jainparichay/db`, `@jainparichay/config-typescript`, `@jainparichay/ai`, and optionally `@jainparichay/ui` — are **not** local `packages/*` workspaces. They are published from a separate repo, [github.com/JainParichay/packages](https://github.com/JainParichay/packages), and consumed here as ordinary registry dependencies. Changes to their behavior belong in that repo, not here. These packages carry mechanism only — no database schemas, no domain types, no visual design — so an app's own data model and brand styling always live in the app, not in the shared package.
-- An app may still add its own `packages/<name>` under its own scope (for example, to wrap or extend a `@jainparichay/*` package with project-specific behavior); in that case it becomes a normal local workspace member again.
+- `apps/*` contains runnable applications (`web`, `secondary-web`, `web-host`, `api`).
+- `packages/*` contains the shared libraries `@workspace-starter/db`, `@workspace-starter/i18n`, and `@workspace-starter/config-typescript`. They carry mechanism only — no database schemas, no domain types, no visual design — so an app's own data model and brand styling always live in the app.
+- `@jainparichay/storage`, `@jainparichay/ai`, and `@jainparichay/ui` are not copied here. They are published from the separate [packages repo](https://github.com/JainParichay/packages).
 
 The workspace is defined in [pnpm-workspace.yaml](../../pnpm-workspace.yaml).
 
-## Registry Authentication
+## Optional Published Packages
 
-`@jainparichay/*` packages are fetched from GitHub Packages (`npm.pkg.github.com`), which requires a token even though the packages are public. The committed [`.npmrc`](../../.npmrc) carries only the registry mapping — **never put the token in it**; pnpm ignores tokens in a committed `.npmrc` by design, and the install fails with `ERR_PNPM_FETCH_401` if you try. Supply the token instead through:
+Nothing in this repo needs a registry token. Adding one of the published `@jainparichay/*` libraries does, because GitHub Packages requires one even for public packages:
 
-- `pnpm config set //npm.pkg.github.com/:_authToken <token>` locally,
-- `actions/setup-node` with `registry-url` set in CI, or
-- a BuildKit secret written to `/root/.npmrc` inside the Dockerfile (see [deployment.md](./deployment.md)).
-
-Migrating an app that still carries its own local copies of these packages?
-See [migrating-apps-to-shared-packages.md](./migrating-apps-to-shared-packages.md).
+1. Add `@jainparichay:registry=https://npm.pkg.github.com` to [`.npmrc`](../../.npmrc).
+2. Run `pnpm config set //npm.pkg.github.com/:_authToken <token>` with a `read:packages` token. Never put the token in the committed `.npmrc`.
+3. Give CI and both Docker builds the token too.
 
 ## Useful Commands
 
@@ -33,23 +30,21 @@ pnpm --filter @workspace-starter/web-host start
 pnpm --filter @workspace-starter/api dev
 ```
 
-`@jainparichay/*` packages are not local workspaces, so `pnpm --filter` cannot target them; their build/lint/test commands live in the [packages repo](https://github.com/JainParichay/packages).
-
 ## Workspace Dependencies
 
-Use `workspace:*` for internal (in-repo) packages, and the published semver range for external shared packages:
+Use `workspace:*` for internal (in-repo) packages:
 
 ```json
 {
   "dependencies": {
     "@workspace-starter/api": "workspace:*",
-    "@jainparichay/i18n": "^0.1.0",
-    "@jainparichay/db": "^0.2.1"
+    "@workspace-starter/i18n": "workspace:*",
+    "@workspace-starter/db": "workspace:*"
   }
 }
 ```
 
-`workspace:*` keeps local package resolution explicit and makes refactors easier across the monorepo. Most `@jainparichay/*` packages are ESM-only; `@jainparichay/ui` and `@jainparichay/db` additionally ship a CommonJS `require()` entry, so a CommonJS consumer (this repo's `apps/api`, for example) can depend on either directly. A CommonJS consumer of any other `@jainparichay/*` package needs `await import()` instead. `@jainparichay/db` exports mechanism only (`createDatabaseClient`, `createPgAdapter`) — it ships no schema and no generated Prisma Client. A consuming app owns its own `prisma/schema.prisma` and runs `prisma generate` against it (this repo does so via `apps/api`'s `postinstall`; see `pnpm db:generate`).
+`workspace:*` keeps local package resolution explicit and makes refactors easier across the monorepo. `@workspace-starter/i18n` is ESM-only; `@workspace-starter/db` also ships a CommonJS `require()` entry, so `apps/api` can depend on it directly. `@workspace-starter/db` exports mechanism only (`createDatabaseClient`, `createPgAdapter`) — it ships no schema and no generated Prisma Client. A consuming app owns its own `prisma/schema.prisma` and runs `prisma generate` against it (this repo does so via `apps/api`'s `postinstall`; see `pnpm db:generate`).
 
 ## Catalogs
 
@@ -62,4 +57,4 @@ This starter uses PNPM catalogs in [pnpm-workspace.yaml](../../pnpm-workspace.ya
 3. Add scripts for `build`, `typecheck`, or other tasks as needed.
 4. Reference it from apps or other packages using `workspace:*`.
 
-This is for an app-local package (for example, one that wraps a `@jainparichay/*` dependency). To change a `@jainparichay/*` package itself, make the change in [the packages repo](https://github.com/JainParichay/packages) and publish a new version instead.
+Extend `packages/config-typescript` if the package is TypeScript-based, and see [deployment.md](./deployment.md) if an Astro app depends on it at runtime.

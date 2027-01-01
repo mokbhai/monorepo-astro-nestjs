@@ -36,7 +36,7 @@ pnpm --filter @workspace-starter/web-host typecheck
 pnpm --filter @workspace-starter/api typecheck
 ```
 
-Use filtering when you want to focus on one workspace during development without losing the shared monorepo setup. `@jainparichay/*` packages are published dependencies, not local workspaces, so they are not filter targets here — see [pnpm-workspace.md](./pnpm-workspace.md).
+Use filtering when you want to focus on one workspace during development without losing the shared monorepo setup. Shared packages under `packages/` are filter targets too — see [pnpm-workspace.md](./pnpm-workspace.md).
 
 ## When To Add A Turbo Task
 

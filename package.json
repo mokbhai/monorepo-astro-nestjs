@@ -29,19 +29,19 @@
     "release": "turbo build && changeset publish"
   },
   "devDependencies": {
-    "@changesets/cli": "^2.31.1",
+    "@changesets/cli": "^3.2.0",
     "@eslint/js": "^10.0.1",
     "@typescript-eslint/eslint-plugin": "catalog:dev-tools",
     "@typescript-eslint/parser": "catalog:dev-tools",
     "eslint": "catalog:dev-tools",
-    "globals": "^17.7.0",
+    "globals": "^17.15.1",
     "prettier": "catalog:dev-tools",
     "prettier-plugin-astro": "catalog:dev-tools",
-    "turbo": "^2.10.7"
+    "turbo": "^2.11.17"
   },
   "engines": {
-    "node": ">=22.13.0",
-    "pnpm": ">=11.17.0 <12"
+    "node": ">=22.23.4",
+    "pnpm": ">=12.31.0 <13"
   },
-  "packageManager": "pnpm@11.17.0"
+  "packageManager": "pnpm@12.31.0"
 }
