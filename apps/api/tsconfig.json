@@ -1,5 +1,5 @@
 {
-  "extends": "@jainparichay/config-typescript/nestjs.json",
+  "extends": "@workspace-starter/config-typescript/nestjs.json",
   "compilerOptions": {
     "outDir": "./dist",
     "rootDir": "./src",

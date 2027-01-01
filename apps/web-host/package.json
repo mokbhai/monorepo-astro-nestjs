@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@workspace-starter/api": "workspace:*",
-    "@jainparichay/i18n": "^0.1.0",
+    "@workspace-starter/i18n": "workspace:*",
     "@workspace-starter/web": "workspace:*",
     "fastify": "^5.10.0",
     "react": "catalog:",
@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "@jainparichay/config-typescript": "^0.1.0",
+    "@workspace-starter/config-typescript": "workspace:*",
     "eslint": "catalog:dev-tools",
     "typescript": "catalog:"
   }

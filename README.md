@@ -29,17 +29,26 @@ apps/
   api            NestJS + tRPC sample API
 ```
 
-Shared code — i18n helpers, storage helpers, database-connection mechanism, an OpenAI client wrapper, reusable UI primitives, and reusable `tsconfig` presets — is no longer a local `packages/*` workspace. It is published from a separate repo, [github.com/JainParichay/packages](https://github.com/JainParichay/packages), and consumed here as versioned `@jainparichay/*` dependencies (`@jainparichay/i18n`, `@jainparichay/storage`, `@jainparichay/db`, `@jainparichay/config-typescript`, `@jainparichay/ai`, and optionally `@jainparichay/ui`). Changes to that shared code belong in the packages repo, not here. See [docs/guides/pnpm-workspace.md](docs/guides/pnpm-workspace.md).
+Shared code lives in `packages/`:
 
-**Shared packages contain mechanism only — no database schemas, no domain types, no visual design.** `@jainparichay/db` exports a Prisma-adapter helper (`createDatabaseClient`), not a schema; the schema lives in the app that owns its data model (`apps/api/prisma/` here). `@jainparichay/ui` exports layout/behavior primitives with no baked-in color palette; each product supplies its own brand styling on top. Anything specific to one app's data or design belongs in that app, not in a shared package — see the boundary called out again in [AGENTS.md](AGENTS.md#state-the-boundary).
+```text
+packages/
+  db                 Prisma adapter and client-caching helper
+  i18n               Translator and catalog validation helpers
+  config-typescript  Reusable tsconfig presets
+```
+
+Storage, AI, and UI libraries are not part of this repo. They are published as `@jainparichay/storage`, `@jainparichay/ai`, and `@jainparichay/ui` from the separate [packages repo](https://github.com/JainParichay/packages), and installing any of them needs a GitHub token with `read:packages` (`pnpm config set //npm.pkg.github.com/:_authToken <token>`, plus a `@jainparichay:registry=https://npm.pkg.github.com` line in `.npmrc`).
+
+**Shared packages contain mechanism only — no database schemas, no domain types, no visual design.** `@workspace-starter/db` exports a Prisma-adapter helper (`createDatabaseClient`), not a schema; the schema lives in the app that owns its data model (`apps/api/prisma/` here). `@jainparichay/ui` exports layout/behavior primitives with no baked-in color palette; each product supplies its own brand styling on top. Anything specific to one app's data or design belongs in that app, not in a shared package — see the boundary called out again in [AGENTS.md](AGENTS.md#state-the-boundary).
 
 The sample app is intentionally real enough to prove the architecture:
 
-- The web app imports the published shared i18n package. `@jainparichay/storage` and `@jainparichay/ui` are published but not declared anywhere in this sample — add them to an app's `dependencies` if it needs them.
-- The API imports the published `@jainparichay/db` package for its Prisma-adapter connection mechanism, while owning its own schema and migrations under `apps/api/prisma/`.
+- The web app imports the shared i18n package.
+- The API imports the shared db package for its Prisma-adapter connection mechanism, while owning its own schema and migrations under `apps/api/prisma/`.
 - React islands call the typed tRPC API.
 - Frontend and backend code share contracts through the API's own tRPC router types (`AppRouter`), exported from `apps/api`.
-- Internal (in-repo) dependencies use `workspace:*`; external shared packages use their published semver range.
+- Internal (in-repo) dependencies use `workspace:*`.
 - Turborepo runs build, lint, typecheck, and test tasks across the graph.
 
 ## Stack
@@ -60,30 +69,7 @@ The sample app is intentionally real enough to prove the architecture:
 
 Use Node `>=22.13.0` and the pinned package manager, `pnpm@11.17.0`.
 
-### 1. Authenticate to GitHub Packages
-
-Shared `@jainparichay/*` packages are fetched from GitHub Packages
-(`npm.pkg.github.com`). The repo's committed `.npmrc` carries only the
-registry mapping (`@jainparichay:registry=...`) — it never carries a token,
-because pnpm ignores tokens in a committed `.npmrc` by design (secret-leak
-risk) and the install fails with `ERR_PNPM_FETCH_401` if you put one there.
-Supply the token locally instead:
-
-```bash
-pnpm config set //npm.pkg.github.com/:_authToken <a GitHub token with read:packages>
-```
-
-While the `@jainparichay/*` packages are private, `read:packages` scope alone
-is not enough: the token must also belong to a member of the `JainParichay`
-GitHub org, or GitHub Packages returns a 401 regardless of scope. (If the
-packages are later made public, this org-membership requirement goes away
-and `read:packages` scope is sufficient on its own.)
-
-(In CI this comes from `actions/setup-node` with `registry-url` set; in Docker
-builds it comes from a BuildKit secret — see
-[docs/guides/deployment.md](docs/guides/deployment.md).)
-
-### 2. Bring up Postgres and configure the environment
+### 1. Bring up Postgres and configure the environment
 
 The API hard-fails at startup if `DATABASE_URL` is not set, so set up the
 database and environment file before running `pnpm dev`:
@@ -93,7 +79,7 @@ cp .env.example .env
 docker compose up -d postgres
 ```
 
-### 3. Install, migrate, and run
+### 2. Install, migrate, and run
 
 ```bash
 pnpm install
@@ -176,7 +162,7 @@ pnpm db:studio
 The root `db:*` scripts are thin `pnpm --filter @workspace-starter/api db:*`
 aliases — they run the plain Prisma CLI against `apps/api`'s own schema at
 `apps/api/prisma/schema.prisma` (see `apps/api/prisma.config.ts`), the same
-way any app-owned Prisma setup would. `@jainparichay/db` ships no schema of
+way any app-owned Prisma setup would. `@workspace-starter/db` ships no schema of
 its own; it only supplies `createDatabaseClient`, the adapter helper
 `apps/api/src/prisma/client.ts` wraps around `@prisma/client`. `db:generate`
 runs automatically on `pnpm install` via `apps/api`'s `postinstall`;
@@ -193,21 +179,11 @@ pnpm --filter @workspace-starter/web-host start
 pnpm --filter @workspace-starter/api dev
 ```
 
-`@jainparichay/*` packages are no longer local workspaces, so they cannot be
-targeted with `pnpm --filter`; building, testing, and linting them happens in
-the [packages repo](https://github.com/JainParichay/packages).
-
 Useful Docker commands:
 
 ```bash
-NODE_AUTH_TOKEN=<a GitHub token with read:packages> docker compose up --build
+docker compose up --build
 ```
-
-`NODE_AUTH_TOKEN` is required — both Dockerfiles fetch `@jainparichay/*` from
-GitHub Packages during the build and fail fast with an explicit error
-("`NODE_AUTH_TOKEN must be set...`") if it's empty, rather than failing later
-with an unattributed 401. See "1. Authenticate to GitHub Packages" above for
-how to obtain a token.
 
 The compose file runs the **combined web host** (NestJS/tRPC, the primary Astro SSR runtime, and static secondary Astro apps) plus PostgreSQL. It exposes one application port. The API retains its standalone Dockerfile and startup command for a future split deployment. See [docs/guides/deployment.md](docs/guides/deployment.md).
 
@@ -225,9 +201,7 @@ pnpm hooks:install
 
 ## Customizing The Template
 
-This starter uses the scope `@workspace-starter/*` for the local apps (`web`, `api`, `web-host`, `secondary-web`). Replace it with your own project or organization scope in package manifests, imports, TypeScript path aliases, and docs examples.
-
-Shared packages (`@jainparichay/*`) are external and versioned independently — renaming this repo's scope does not touch them. If you need to wrap or extend a `@jainparichay/*` package with project-specific behavior, add your own `packages/<name>` workspace under your own scope that depends on the published package, rather than forking it into this repo.
+This starter uses the scope `@workspace-starter/*` for the local apps and packages. Replace it with your own project or organization scope in package manifests, imports, TypeScript path aliases, and docs examples.
 
 The included homepage is a showcase page. Once the repo structure is in place, replace it with your product UI and keep the workspace boundaries.
 

@@ -35,13 +35,8 @@ async function listPackageJsonFiles(directory) {
       withFileTypes: true,
     });
   } catch (error) {
-    // Self-healing: `packages/` does not exist by default in this repo
-    // anymore (shared libraries are external `@jainparichay/*` dependencies),
-    // but the docs explicitly tell readers they may add their own
-    // `packages/<name>` workspace. If they do, this directory reappears and
-    // should automatically come back under the invariants below — only a
-    // genuinely missing directory should be silently skipped, not any other
-    // failure.
+    // `template-workspace-changes` allows removing workspaces, so only a
+    // genuinely missing directory is skipped, not any other failure.
     if (error?.code === 'ENOENT') {
       return [];
     }
@@ -308,7 +303,7 @@ test('api production deploy includes a runnable Prisma migration artifact', asyn
     // apps/api is its own deploy root (see apps/api/Dockerfile and
     // docker-entrypoint.sh), so its schema, migrations, and
     // `prisma.config.ts` land directly under the deploy root rather than
-    // nested inside a `@jainparichay/db` package directory — the schema is
+    // nested inside a `@workspace-starter/db` package directory — the schema is
     // app-owned now, not shipped by the shared package.
     await Promise.all([
       stat(path.join(deployDir, 'prisma.config.ts')),
@@ -373,21 +368,25 @@ test('api production deploy includes a runnable Prisma migration artifact', asyn
 // `node_modules`/`dist`, with `DATABASE_URL` deliberately absent from the
 // child process's own environment. Revert `bootstrap.ts`'s `./load-env`
 // import (or delete `load-env.ts`) and this test fails with the same
-// `@jainparichay/db: no database URL` error a real `pnpm dev`/`pnpm start`
+// `@workspace-starter/db: no database URL` error a real `pnpm dev`/`pnpm start`
 // would throw.
 test('api bootstrap does not require an exported DATABASE_URL — a .env file is enough', async () => {
   const apiDir = fileURLToPath(new URL('apps/api/', rootDir));
-  const nestBin = path.join(apiDir, 'node_modules', '.bin', 'nest');
 
   // Always rebuild so this checks the current source, not a stale `dist/`
   // left over from an unrelated previous run — this test must fail whenever
   // the fix it guards is reverted, regardless of what ran before it.
-  await execFileAsync(nestBin, ['build'], { cwd: apiDir });
+  // Built through Turbo so the local packages the api requires exist too.
+  await execFileAsync(
+    'corepack',
+    ['pnpm', 'turbo', 'build', '--filter=@workspace-starter/api...'],
+    { cwd: fileURLToPath(rootDir) },
+  );
 
   const sandboxDir = await mkdtemp(path.join(tmpdir(), 'api-env-shape-'));
   try {
     // Symlinked, not copied: bare-specifier requires (`@nestjs/core`,
-    // `@jainparichay/db`, ...) inside `dist/` must resolve exactly the way
+    // `@workspace-starter/db`, ...) inside `dist/` must resolve exactly the way
     // they do for the real app, and relative requires between compiled
     // files (`./load-env`, `./app.module`, ...) need the real directory
     // structure intact.
@@ -426,13 +425,11 @@ test('api bootstrap does not require an exported DATABASE_URL — a .env file is
   }
 });
 
-// `@jainparichay/db@0.2.1` deliberately ships no Prisma schema of its own —
-// the schema is app-owned (see `apps/api/prisma/`). This guards against a
-// future published version quietly re-introducing one, which would silently
-// resurrect the exact coupling (a shared package's schema needing to match
-// one app's data model) that this migration removed. Resolve the installed
-// package's location via Node's own module resolution (survives hoisting
-// differences) rather than hardcoding a `node_modules` path.
+// `@workspace-starter/db` is connection mechanism only: the Prisma schema is
+// app-owned (see `apps/api/prisma/`). This guards against a schema or a
+// generated client creeping into the package. Resolve the package's location
+// via Node's own module resolution rather than hardcoding a `node_modules`
+// path.
 // Resolves upward from a file to the nearest ancestor directory containing
 // a `package.json` — the package root, however many directories deep the
 // package's own entry point happens to live (today it's one level, under
@@ -456,22 +453,12 @@ async function findPackageRoot(fromFile) {
   }
 }
 
-test('@jainparichay/db ships no prisma/ directory or PrismaClient export (mechanism only)', async (t) => {
+test('@workspace-starter/db ships no prisma/ directory or PrismaClient export (mechanism only)', async () => {
   const apiPackageJsonPath = fileURLToPath(
     new URL('apps/api/package.json', rootDir),
   );
   const require = createRequire(apiPackageJsonPath);
-  let dbEntryPoint;
-
-  try {
-    dbEntryPoint = require.resolve('@jainparichay/db');
-  } catch (error) {
-    if (error?.code === 'MODULE_NOT_FOUND') {
-      t.skip('@jainparichay/db is not installed (run `pnpm install` first)');
-      return;
-    }
-    throw error;
-  }
+  const dbEntryPoint = require.resolve('@workspace-starter/db');
 
   const dbPackageRoot = await findPackageRoot(dbEntryPoint);
   const hasPrismaDirectory = await stat(path.join(dbPackageRoot, 'prisma'))
@@ -481,30 +468,23 @@ test('@jainparichay/db ships no prisma/ directory or PrismaClient export (mechan
   assert.equal(
     hasPrismaDirectory,
     false,
-    '@jainparichay/db must not ship a prisma/ directory — schemas belong ' +
+    '@workspace-starter/db must not ship a prisma/ directory — schemas belong ' +
       "in the consuming app's own package",
   );
 
   // The other half of the leak this guards against: even without a shipped
   // schema, re-exporting a generated `PrismaClient` would couple every
   // consumer to one specific schema shape baked into the shared package.
-  const dbModule = require('@jainparichay/db');
+  const dbModule = require('@workspace-starter/db');
   assert.equal(
     'PrismaClient' in dbModule,
     false,
-    '@jainparichay/db must not export a PrismaClient — that would bake one ' +
+    '@workspace-starter/db must not export a PrismaClient — that would bake one ' +
       "consumer's schema into the shared package",
   );
 });
 
 test('workspace package manifests keep shared graph invariants', async () => {
-  // Shared libraries used to live in `packages/*` as workspace members; they
-  // are now published externally as `@jainparichay/*` (see
-  // docs/guides/pnpm-workspace.md), so `packages/*` does not exist by
-  // default. Docs explicitly tell readers they may add their own
-  // `packages/<name>` workspace, though, so `listPackageJsonFiles` degrades
-  // to an empty list rather than failing when the directory is absent —
-  // these invariants apply automatically again the moment one is added.
   const packageFiles = [
     ...(await listPackageJsonFiles('apps')),
     ...(await listPackageJsonFiles('packages')),
@@ -566,50 +546,20 @@ async function isAstroApp(appName) {
   );
 }
 
-// `apps/web-host` serves other apps' built/runtime output directly out of its
-// own deployed `node_modules` (see docker-entrypoint.sh / Dockerfile) in two
-// ways: Astro apps are staged into it as static/SSR output, and it also
-// embeds `@workspace-starter/api` as a `workspace:*` dependency that runs
-// in-process (per #20's combined Astro/NestJS host). Only the first of these
-// two ways puts a dependency's resolution root at web-host's own deploy-root
-// `node_modules`: Astro's SSR build *externalizes* `@jainparichay/*` and
-// `react`/`react-dom` rather than bundling them, so the built `dist/server`
-// does a bare `import` that Node resolves starting from wherever that
-// compiled file physically ends up on disk — which is a plain copy nested
-// under web-host's own directory tree (see `scripts/build-frontends.mjs`),
-// not a pnpm-linked package with its own `node_modules`. That walk up the
-// directory tree lands on web-host's own top-level `node_modules`, so those
-// three names must be declared there.
+// `apps/web-host` serves other apps' built output out of its own deployed
+// `node_modules`. Astro's SSR build externalizes the local `packages/*`
+// libraries and `react`/`react-dom` rather than bundling them, and the built
+// `dist/server` is copied under web-host's directory tree (see
+// `scripts/build-frontends.mjs`), so Node resolves those bare imports from
+// web-host's top-level `node_modules`. They must therefore be declared there.
 //
-// The embedded case is different in kind, not degree: `@workspace-starter/api`
-// is installed as a real pnpm dependency (a `workspace:*` package, complete
-// with pnpm's isolated per-package `node_modules`), so it resolves *its own*
-// dependencies — `@jainparichay/db` included — from its own nested
-// `node_modules`/`.pnpm` linkage, exactly the way `@nestjs/*`, `@trpc/server`,
-// `rxjs`, etc. already do. Mirroring any of an embedded app's own
-// dependencies into the host is therefore never required by the runtime, and
-// only creates a second, independently-drifting copy of that app's manifest.
-// This was verified empirically, not just reasoned about: `pnpm deploy
-// --legacy --filter @workspace-starter/web-host --prod` was run against a
-// copy of this repo with `@jainparichay/db` removed from
-// `apps/web-host/package.json`, and `node`'s own resolution of
-// `await import('@workspace-starter/api')` from the deployed tree still
-// found `@jainparichay/db` via `@workspace-starter/api`'s own nested
-// `node_modules/.pnpm` entry — then the full combined host (`dist/server.js`)
-// was started from that deploy and answered an HTTP request successfully
-// with no `@jainparichay/db` anywhere in web-host's own `node_modules`.
-// `apps/web-host/package.json` no longer declares `@jainparichay/db` as a
-// result (see `docs/guides/migrating-apps-to-shared-packages.md` Step 7,
-// which used to claim both mechanisms in the same breath — this test and
-// that doc must keep telling the same story).
+// The embedded `@workspace-starter/api` is different: it is a real pnpm
+// dependency and resolves its own dependencies (`@workspace-starter/db`
+// included) from its own linkage, so mirroring those is not required.
 //
-// Commit 81417a8 (apps/api's `@workspace-starter/db` gap, from *before* this
-// distinction was drawn) and the Task 11 web-host 500 (apps/web's
-// `@jainparichay/{i18n,storage,types,ui}` gap) both shipped with `pnpm
-// build`/`typecheck`/`test`/CI green and only failed at container runtime
-// because this mirror silently drifted — both were Astro-output gaps, which
-// is exactly the class this test still guards.
-test('web-host mirrors the @jainparichay/*, react, and react-dom dependencies that Astro SSR output externalizes from its deploy root', async () => {
+// This mirror has silently drifted before, with `pnpm build`, `typecheck`,
+// `test`, and CI all green, and only failed at container runtime.
+test('web-host mirrors the local package, react, and react-dom dependencies that Astro SSR output externalizes from its deploy root', async () => {
   const appNames = (
     await readdir(new URL('apps/', rootDir), { withFileTypes: true })
   )
@@ -617,6 +567,13 @@ test('web-host mirrors the @jainparichay/*, react, and react-dom dependencies th
     .map((entry) => entry.name)
     .filter((appName) => appName !== 'web-host');
 
+  const sharedPackageNames = new Set(
+    await Promise.all(
+      (await listPackageJsonFiles('packages')).map(
+        async (file) => (await readJson(file)).name,
+      ),
+    ),
+  );
   const webHostManifest = await readJson('apps/web-host/package.json');
   const webHostDependencies = webHostManifest.dependencies ?? {};
 
@@ -630,7 +587,7 @@ test('web-host mirrors the @jainparichay/*, react, and react-dom dependencies th
 
     for (const [dependencyName, version] of Object.entries(dependencies)) {
       const isResolvedFromWebHostDeployRoot =
-        dependencyName.startsWith('@jainparichay/') ||
+        sharedPackageNames.has(dependencyName) ||
         dependencyName === 'react' ||
         dependencyName === 'react-dom';
 
@@ -665,50 +622,30 @@ test('root Turbo invocations reference configured tasks', async () => {
   }
 });
 
-// The registry-auth wiring this branch adds is the most novel, most
-// cross-cutting thing here, and every piece of it only fails in CI or a
-// container build (a committed token 401s installs everywhere; a missing
-// registry mapping or exclude 401s/quarantines CI and Docker builds
-// specifically) — the exact silent-failure class the rest of this file works
-// to close. Guard each piece structurally so a regression is caught locally.
-test('registry-auth wiring for @jainparichay/* stays intact', async () => {
-  const [npmrc, workspaceYaml, apiDockerfile, webHostDockerfile, compose, ci] =
-    await Promise.all([
-      readText('.npmrc'),
-      readText('pnpm-workspace.yaml'),
-      readText('apps/api/Dockerfile'),
-      readText('apps/web-host/Dockerfile'),
-      readText('docker-compose.yml'),
-      readText('.github/workflows/ci.yml'),
-    ]);
-
-  // pnpm ignores a token in a committed .npmrc by design; putting one there
-  // fails every install with ERR_PNPM_FETCH_401 instead of leaking a secret.
-  assert.match(
-    npmrc,
-    /^@jainparichay:registry=https:\/\/npm\.pkg\.github\.com$/m,
-  );
-  assert.doesNotMatch(npmrc, /_authToken/);
-
-  assert.match(
-    workspaceYaml,
-    /minimumReleaseAgeExclude:\s*\n\s*-\s*'@jainparichay\/\*'/,
+test('installs and image builds need no private registry credentials', async () => {
+  const files = await Promise.all(
+    [
+      '.npmrc',
+      'pnpm-workspace.yaml',
+      'apps/api/Dockerfile',
+      'apps/web-host/Dockerfile',
+      'docker-compose.yml',
+      '.github/workflows/ci.yml',
+      '.github/workflows/build-and-publish.yml',
+    ].map(readText),
   );
 
-  for (const dockerfile of [apiDockerfile, webHostDockerfile]) {
-    assert.match(dockerfile, /COPY[^\n]*\.npmrc/);
-    assert.match(dockerfile, /--mount=type=secret,id=node_auth_token/);
+  for (const content of files) {
+    assert.doesNotMatch(
+      content,
+      /npm\.pkg\.github\.com|NODE_AUTH_TOKEN|node_auth_token|_authToken/,
+    );
   }
 
-  assert.match(compose, /^secrets:/m);
-  assert.match(
-    compose,
-    /node_auth_token:\s*\n\s*environment:\s*NODE_AUTH_TOKEN/,
-  );
-
-  assert.match(ci, /registry-url:\s*https:\/\/npm\.pkg\.github\.com/);
-  assert.match(
-    ci,
-    /NODE_AUTH_TOKEN:\s*\$\{\{\s*secrets\.NODE_AUTH_TOKEN\s*\}\}/,
-  );
+  // The api image installs before copying the source tree, so the local
+  // packages it depends on have to be in place for that first install.
+  const apiDockerfile = await readText('apps/api/Dockerfile');
+  const copyIndex = apiDockerfile.indexOf('COPY packages packages');
+  assert.notEqual(copyIndex, -1);
+  assert.ok(copyIndex < apiDockerfile.indexOf('pnpm install'));
 });
