@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   access,
-  copyFile,
   mkdir,
   mkdtemp,
   readFile,
@@ -12,12 +11,21 @@ import {
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
-
-const REPO_DIR = process.cwd();
-const STOCK_DOCKER_COMPOSE_PATH = path.join(REPO_DIR, 'docker-compose.yml');
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 
 const KNOWN_START_SCRIPT =
   'pnpm build && node scripts/build-frontends.mjs && pnpm --filter @workspace-starter/web-host start';
+
+const WEB_ONLY_FILES = [
+  'scripts/build-frontends.mjs',
+  'tests/after-web-apps-removal.test.mjs',
+  'tests/build-frontends.test.mjs',
+  'tests/root-start-scripts.test.mjs',
+  'tests/web-apps-guardrails.test.mjs',
+];
+
+const execFileAsync = promisify(execFile);
 
 async function loadWebAppRemovalHelpers() {
   const moduleUrl = pathToFileURL(
@@ -41,22 +49,16 @@ async function createFixture() {
       start: KNOWN_START_SCRIPT,
       'build:frontends': 'node scripts/build-frontends.mjs',
       'deploy:run': 'node scripts/deploy/run.mjs',
-      test: 'node --test tests/root-start-scripts.test.mjs tests/setup-starter.test.mjs tests/remove-template-web-apps.test.mjs tests/repository-guardrails.test.mjs && turbo test',
+      test: 'node --test tests/root-start-scripts.test.mjs tests/setup-starter.test.mjs tests/remove-template-web-apps.test.mjs tests/repository-guardrails.test.mjs tests/web-apps-guardrails.test.mjs tests/build-frontends.test.mjs tests/after-web-apps-removal.test.mjs && turbo test',
       'template:remove-web-apps': 'node scripts/template/remove-web-apps.mjs',
     },
   });
 
   await mkdir(path.join(tempDir, 'tests'), { recursive: true });
-  await writeFile(
-    path.join(tempDir, 'tests', 'root-start-scripts.test.mjs'),
-    "import test from 'node:test';\n",
-  );
-
   await mkdir(path.join(tempDir, 'scripts'), { recursive: true });
-  await writeFile(
-    path.join(tempDir, 'scripts', 'build-frontends.mjs'),
-    'export {};\n',
-  );
+  for (const relativePath of WEB_ONLY_FILES) {
+    await writeFile(path.join(tempDir, relativePath), 'export {};\n');
+  }
 
   for (const appName of ['api', 'web', 'secondary-web', 'web-host']) {
     await mkdir(path.join(tempDir, 'apps', appName), { recursive: true });
@@ -65,9 +67,13 @@ async function createFixture() {
     });
   }
 
-  await copyFile(
-    STOCK_DOCKER_COMPOSE_PATH,
+  // Not copied from the repository: this suite also runs after the web apps are
+  // removed, when the repository's own Compose file is already API-only.
+  // `web-apps-guardrails.test.mjs` checks that the real file still matches.
+  const { KNOWN_DOCKER_COMPOSE } = await loadWebAppRemovalHelpers();
+  await writeFile(
     path.join(tempDir, 'docker-compose.yml'),
+    KNOWN_DOCKER_COMPOSE,
   );
 
   return tempDir;
@@ -121,16 +127,13 @@ test('removeTemplateWebApps removes bundled web apps and rewrites root scripts',
       'node scripts/template/remove-web-apps.mjs',
     );
 
-    await assert.rejects(
-      access(path.join(tempDir, 'scripts', 'build-frontends.mjs')),
-    );
-    await assert.rejects(
-      access(path.join(tempDir, 'tests', 'root-start-scripts.test.mjs')),
-    );
-    assert.doesNotMatch(
-      rootPackage.scripts.test,
-      /tests\/root-start-scripts\.test\.mjs/,
-    );
+    for (const relativePath of WEB_ONLY_FILES) {
+      await assert.rejects(access(path.join(tempDir, relativePath)));
+      assert.ok(
+        !rootPackage.scripts.test.includes(relativePath),
+        `test script should not run ${relativePath}`,
+      );
+    }
     assert.match(rootPackage.scripts.test, /tests\/setup-starter\.test\.mjs/);
     assert.match(
       rootPackage.scripts.test,
@@ -182,8 +185,9 @@ test('removeTemplateWebApps dry run leaves files unchanged', async () => {
       rootPackage.scripts.test,
       /tests\/root-start-scripts\.test\.mjs/,
     );
-    await access(path.join(tempDir, 'scripts', 'build-frontends.mjs'));
-    await access(path.join(tempDir, 'tests', 'root-start-scripts.test.mjs'));
+    for (const relativePath of WEB_ONLY_FILES) {
+      await access(path.join(tempDir, relativePath));
+    }
     assert.match(
       await readFile(path.join(tempDir, 'docker-compose.yml'), 'utf8'),
       /apps\/web-host\/Dockerfile/,
@@ -191,58 +195,6 @@ test('removeTemplateWebApps dry run leaves files unchanged', async () => {
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
-});
-
-test('removeTemplateWebApps dry run succeeds on the real repository without mutation', async () => {
-  const { removeTemplateWebApps } = await loadWebAppRemovalHelpers();
-  const packagePath = path.join(REPO_DIR, 'package.json');
-  const before = {
-    packageJson: await readFile(packagePath, 'utf8'),
-    dockerCompose: await readFile(STOCK_DOCKER_COMPOSE_PATH, 'utf8'),
-    buildFrontends: await readFile(
-      path.join(REPO_DIR, 'scripts', 'build-frontends.mjs'),
-      'utf8',
-    ),
-    rootStartTest: await readFile(
-      path.join(REPO_DIR, 'tests', 'root-start-scripts.test.mjs'),
-      'utf8',
-    ),
-  };
-
-  const result = await removeTemplateWebApps({
-    repoDir: REPO_DIR,
-    dryRun: true,
-  });
-
-  assert.equal(result.dryRun, true);
-  assert.deepEqual(
-    result.fileChanges.find(
-      ({ relativePath }) => relativePath === 'docker-compose.yml',
-    ),
-    { relativePath: 'docker-compose.yml', action: 'replace' },
-  );
-  assert.equal(await readFile(packagePath, 'utf8'), before.packageJson);
-  assert.equal(
-    await readFile(STOCK_DOCKER_COMPOSE_PATH, 'utf8'),
-    before.dockerCompose,
-  );
-  assert.equal(
-    await readFile(
-      path.join(REPO_DIR, 'scripts', 'build-frontends.mjs'),
-      'utf8',
-    ),
-    before.buildFrontends,
-  );
-  assert.equal(
-    await readFile(
-      path.join(REPO_DIR, 'tests', 'root-start-scripts.test.mjs'),
-      'utf8',
-    ),
-    before.rootStartTest,
-  );
-  await access(path.join(REPO_DIR, 'apps', 'web'));
-  await access(path.join(REPO_DIR, 'apps', 'secondary-web'));
-  await access(path.join(REPO_DIR, 'apps', 'web-host'));
 });
 
 test('removeTemplateWebApps refuses custom root scripts that reference removed web apps', async () => {
@@ -291,8 +243,27 @@ test('removeTemplateWebApps refuses custom Docker compose files that reference r
     assert.equal(await readFile(composePath, 'utf8'), composeBefore);
     await access(path.join(tempDir, 'apps', 'web', 'package.json'));
     await access(path.join(tempDir, 'apps', 'web-host', 'package.json'));
-    await access(path.join(tempDir, 'scripts', 'build-frontends.mjs'));
-    await access(path.join(tempDir, 'tests', 'root-start-scripts.test.mjs'));
+    for (const relativePath of WEB_ONLY_FILES) {
+      await access(path.join(tempDir, relativePath));
+    }
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('remove-web-apps CLI accepts the `--` separator that pnpm forwards', async () => {
+  const tempDir = await createFixture();
+
+  try {
+    await execFileAsync('node', [
+      'scripts/template/remove-web-apps.mjs',
+      '--',
+      '--yes',
+      '--repo-dir',
+      tempDir,
+    ]);
+    await assert.rejects(access(path.join(tempDir, 'apps', 'web-host')));
+    await access(path.join(tempDir, 'apps', 'api', 'package.json'));
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
