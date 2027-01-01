@@ -1,4 +1,8 @@
 {
+  "meta": {
+    "title": "mono/repo — Monorepo Starter Kit",
+    "description": "A pnpm and Turborepo starter with an Astro web app, a typed NestJS and tRPC API, and shared packages that are already connected."
+  },
   "langLabel": "Deutsch",
   "nav": {
     "architecture": "Architecture",
@@ -55,9 +59,9 @@
         "title": "Workspace Protocols",
         "body": "Internal dependencies resolve locally with pnpm workspace links, which keeps versions aligned and avoids phantom installs."
       },
-      "sharedUiPackage": {
-        "title": "Shared UI Package",
-        "body": "The frontend imports from packages/ui like a real library, so the starter shows package boundaries instead of hiding them."
+      "sharedI18nPackage": {
+        "title": "Shared i18n Package",
+        "body": "The web app imports its translator from packages/i18n like a real library, so the starter shows package boundaries instead of hiding them."
       },
       "typedApiSample": {
         "title": "Typed API Sample",
@@ -118,13 +122,13 @@
       "path": "NestJS + tRPC",
       "body": "A typed backend sample that gives the starter a real server path instead of a placeholder architecture diagram."
     },
-    "ui": {
-      "path": "Shared components",
-      "body": "Reusable UI primitives that can be imported across apps as a real workspace package instead of copied local code."
+    "db": {
+      "path": "Database connection",
+      "body": "Connection helpers for Prisma and Postgres. Each app keeps its own schema and migrations, so the package can be reused anywhere."
     },
-    "types": {
-      "path": "Shared contracts",
-      "body": "Common interfaces and DTOs that keep frontend and backend examples grounded in a typed, shared source of truth."
+    "i18n": {
+      "path": "Translation helpers",
+      "body": "A small translator with a fallback language, plus a check that every language has the same keys. The texts themselves stay in each app."
     }
   }
 }

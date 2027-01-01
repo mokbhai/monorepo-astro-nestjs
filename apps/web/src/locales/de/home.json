@@ -1,4 +1,8 @@
 {
+  "meta": {
+    "title": "mono/repo — Monorepo-Starter-Kit",
+    "description": "Ein Starter mit pnpm und Turborepo: Astro-Web-App, typisierte API mit NestJS und tRPC und gemeinsame Pakete, die bereits verbunden sind."
+  },
   "langLabel": "English",
   "nav": {
     "architecture": "Architektur",
@@ -55,9 +59,9 @@
         "title": "Workspace-Protokolle",
         "body": "Interne Abhängigkeiten werden lokal über pnpm Workspace-Links aufgelöst, was Versionen zusammenhält und Phantom-Installationen vermeidet."
       },
-      "sharedUiPackage": {
-        "title": "Gemeinsames UI-Paket",
-        "body": "Das Frontend importiert aus packages/ui wie aus einer echten Bibliothek, sodass Paketgrenzen sichtbar bleiben."
+      "sharedI18nPackage": {
+        "title": "Gemeinsames i18n-Paket",
+        "body": "Die Web-App importiert ihre Übersetzungsfunktion aus packages/i18n wie aus einer echten Bibliothek, sodass Paketgrenzen sichtbar bleiben."
       },
       "typedApiSample": {
         "title": "Typisiertes API-Beispiel",
@@ -118,13 +122,13 @@
       "path": "NestJS + tRPC",
       "body": "Ein typisiertes Backend-Beispiel, das dem Starter einen echten Serverpfad statt eines Platzhalter-Architekturdiagramms gibt."
     },
-    "ui": {
-      "path": "Gemeinsame Komponenten",
-      "body": "Wiederverwendbare UI-Primitives, die apps als echtes Workspace-Paket importieren können statt lokalen Code zu kopieren."
+    "db": {
+      "path": "Datenbankverbindung",
+      "body": "Verbindungshelfer für Prisma und Postgres. Jede App behält ihr eigenes Schema und ihre eigenen Migrationen, sodass das Paket überall wiederverwendbar bleibt."
     },
-    "types": {
-      "path": "Gemeinsame Verträge",
-      "body": "Gemeinsame Interfaces und DTOs, die Frontend- und Backend-Beispiele auf einer typisierten Quelle der Wahrheit halten."
+    "i18n": {
+      "path": "Übersetzungshelfer",
+      "body": "Eine kleine Übersetzungsfunktion mit Ersatzsprache und eine Prüfung, dass jede Sprache dieselben Schlüssel hat. Die Texte selbst bleiben in der jeweiligen App."
     }
   }
 }

@@ -1,9 +1,17 @@
 ---
-import '../../styles/global.css';
 import HomePage from '../../components/home/HomePage.astro';
 import { getLocale } from '../../i18n/config';
+import { getTranslations } from '../../i18n/messages';
+import BaseLayout from '../../layouts/BaseLayout.astro';
 
 const locale = getLocale(Astro.currentLocale);
+const t = getTranslations(locale, 'home');
 ---
 
-<HomePage locale={locale} />
+<BaseLayout
+  locale={locale}
+  title={t('meta.title')}
+  description={t('meta.description')}
+>
+  <HomePage locale={locale} />
+</BaseLayout>
