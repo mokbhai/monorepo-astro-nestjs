@@ -26,7 +26,7 @@ Shared packages contain **mechanism only** — no database schemas, no domain ty
 
 ## Build, Test, and Development Commands
 
-Use Node `>=22.13.0` and the pinned package manager from `packageManager` (`pnpm@11.17.0`). Do not upgrade Node, PNPM, Turbo, or framework versions unless the task is specifically about dependency maintenance.
+Use Node `>=22.23.4` and the pinned package manager from `packageManager` (`pnpm@12.31.0`). Do not upgrade Node, PNPM, Turbo, or framework versions unless the task is specifically about dependency maintenance.
 
 - `pnpm install`: install dependencies.
 - `pnpm build`: build all workspaces.

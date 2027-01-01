@@ -1,13 +1,13 @@
-FROM node:22-slim AS build
+FROM node:26-slim AS build
 
 WORKDIR /repo
 
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 
-# The Corepack bundled with node:22-slim predates the pinned pnpm and can fail
-# to verify its registry signature. Install the same Corepack that CI pins so
-# container builds resolve the packageManager version deterministically.
-RUN npm install --global corepack@0.34.7 && corepack enable
+# Node 26 images ship without Corepack, which provides the pinned pnpm. Install
+# the same Corepack that CI pins so container builds resolve the packageManager
+# version deterministically.
+RUN npm install --global corepack@0.37.0 && corepack enable
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json .npmrc ./
 COPY apps/api/package.json apps/api/package.json
@@ -47,7 +47,7 @@ RUN pnpm install --frozen-lockfile \
 RUN cd -P /app \
  && PATH="$PWD/node_modules/.bin:$PATH" prisma generate
 
-FROM node:22-slim AS runtime
+FROM node:26-slim AS runtime
 
 WORKDIR /app
 

@@ -21,7 +21,7 @@ Before editing, inspect the repo's actual conventions:
 Shared packages `@workspace-starter/db`, `i18n`, and `config-typescript` are local workspaces under `packages/`. `@jainparichay/storage`, `ai`, and `ui` are published from a separate repo, [github.com/JainParichay/packages](https://github.com/JainParichay/packages), and need a GitHub Packages token. Shared packages carry mechanism only: no database schemas, no domain types, no visual design. Do not add a shared-types package; domain contracts live in the app that owns them.
 
 Do not assume a root `tsconfig.json` exists. If one is absent, do not create it unless the change genuinely introduces root TypeScript compilation.
-Do not copy generic monorepo examples from outside references without adapting them to the current PNPM 11, Turbo 2, package names, and task names in this repo.
+Do not copy generic monorepo examples from outside references without adapting them to the current PNPM 12, Turbo 2, package names, and task names in this repo.
 
 ## Monorepo Design Rules
 

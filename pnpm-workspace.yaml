@@ -16,50 +16,50 @@ allowBuilds:
 
 catalog:
   # React
-  '@types/react': ^19.2.17
-  '@types/react-dom': ^19.2.3
-  react: ^19.2.8
-  react-dom: ^19.2.8
+  '@types/react': ^19.3.4
+  '@types/react-dom': ^19.3.0
+  react: ^19.3.1
+  react-dom: ^19.3.1
 
   # TypeScript
-  '@types/node': ^26.1.1
+  '@types/node': ^26.6.12
   # Held at 6.x on purpose: TypeScript 7 is the native (Go) compiler and ships
   # no JS compiler API, which @typescript-eslint (peer `>=4.8.4 <6.1.0`) and
   # @astrojs/check (peer `^5.0.0 || ^6.0.0`) both still require.
   typescript: ^6.0.3
 
   # tRPC
-  '@trpc/server': ^11.18.0
-  '@trpc/client': ^11.18.0
-  '@trpc/react-query': ^11.18.0
+  '@trpc/server': ^11.37.2
+  '@trpc/client': ^11.37.2
+  '@trpc/react-query': ^11.37.2
 
   # Validation
-  zod: ^4.4.3
+  zod: ^4.6.7
 
   # Build
-  tsup: ^8.5.1
-  tailwindcss: ^4.3.3
-  '@tailwindcss/vite': ^4.3.3
+  tsup: ^9.0.0
+  tailwindcss: ^4.3.5
+  '@tailwindcss/vite': ^4.3.5
 
   # Testing
-  vitest: ^4.1.10
-  '@testing-library/jest-dom': ^7.0.0
-  '@testing-library/react': ^16.3.2
-  '@testing-library/user-event': ^14.6.1
-  jsdom: ^29.1.1
+  vitest: ^5.1.2
+  '@testing-library/jest-dom': ^8.0.0
+  '@testing-library/react': ^16.3.3
+  '@testing-library/user-event': ^14.6.15
+  jsdom: ^31.3.0
 
-  openai: ^6.49.0
+  openai: ^7.82.1
 
-  dotenv: ^17.4.2
-  prisma: ^7.9.0
-  '@prisma/client': ^7.9.0
-  '@prisma/adapter-pg': ^7.9.0
-  pg: ^8.22.0
+  dotenv: ^18.0.10
+  prisma: ^7.10.1
+  '@prisma/client': ^7.10.1
+  '@prisma/adapter-pg': ^7.10.1
+  pg: ^8.23.1
 
 catalogs:
   dev-tools:
-    eslint: ^10.8.0
-    prettier: ^3.9.6
-    prettier-plugin-astro: ^0.14.1
-    '@typescript-eslint/eslint-plugin': ^8.65.0
-    '@typescript-eslint/parser': ^8.65.0
+    eslint: ^10.17.0
+    prettier: ^3.10.3
+    prettier-plugin-astro: ^1.1.2
+    '@typescript-eslint/eslint-plugin': ^8.77.0
+    '@typescript-eslint/parser': ^8.77.0

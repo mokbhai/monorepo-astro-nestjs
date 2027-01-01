@@ -67,7 +67,7 @@ The sample app is intentionally real enough to prove the architecture:
 
 ## Getting Started
 
-Use Node `>=22.13.0` and the pinned package manager, `pnpm@11.17.0`.
+Use Node `>=22.23.4` and the pinned package manager, `pnpm@12.31.0`.
 
 ### 1. Bring up Postgres and configure the environment
 

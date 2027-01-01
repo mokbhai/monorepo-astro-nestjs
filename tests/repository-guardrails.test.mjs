@@ -51,9 +51,9 @@ async function listPackageJsonFiles(directory) {
 test('root exposes repository guardrail scripts with pinned tooling', async () => {
   const pkg = await readJson('package.json');
 
-  assert.equal(pkg.packageManager, 'pnpm@11.17.0');
-  assert.equal(pkg.engines?.node, '>=22.13.0');
-  assert.equal(pkg.engines?.pnpm, '>=11.17.0 <12');
+  assert.equal(pkg.packageManager, 'pnpm@12.31.0');
+  assert.equal(pkg.engines?.node, '>=22.23.4');
+  assert.equal(pkg.engines?.pnpm, '>=12.31.0 <13');
   assert.equal(pkg.devDependencies?.prettier, 'catalog:dev-tools');
   assert.equal(
     pkg.devDependencies?.['prettier-plugin-astro'],
@@ -104,13 +104,13 @@ test('local Git hooks call the repository verification scripts', async () => {
 test('GitHub CI runs the same repository verification command', async () => {
   const workflow = await readText('.github/workflows/ci.yml');
   const corepackInstallIndex = workflow.indexOf(
-    'npm install --global corepack@0.34.7',
+    'npm install --global corepack@0.37.0',
   );
   const pnpmPrepareIndex = workflow.indexOf(
-    'corepack prepare pnpm@11.17.0 --activate',
+    'corepack prepare pnpm@12.31.0 --activate',
   );
 
-  assert.match(workflow, /node-version: 22\.13\.0/);
+  assert.match(workflow, /node-version: 26\.15\.1/);
   assert.notEqual(corepackInstallIndex, -1);
   assert.notEqual(pnpmPrepareIndex, -1);
   assert.ok(
