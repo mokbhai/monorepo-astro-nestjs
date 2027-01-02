@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 
+import { graphEdges, graphNodes } from '../../content/home';
+
 interface GraphNode {
   label: string;
   color: string;
@@ -10,28 +12,6 @@ interface GraphNode {
   y?: number;
   ph?: number;
 }
-
-const BASE_NODES: GraphNode[] = [
-  { label: 'apps/web', color: '#2a7c6f', r: 30 },
-  { label: 'apps/api', color: '#d4654a', r: 26 },
-  { label: 'packages/ui', color: '#5b6abf', r: 28 },
-  { label: 'packages/types', color: '#c4922a', r: 24 },
-  { label: 'tsconfig', color: '#b0aaa2', r: 18 },
-  { label: 'turbo', color: '#3d3a36', r: 22 },
-];
-
-const EDGES = [
-  [0, 2],
-  [0, 3],
-  [0, 4],
-  [1, 3],
-  [1, 4],
-  [2, 3],
-  [5, 0],
-  [5, 1],
-  [5, 2],
-  [5, 3],
-] as const;
 
 export function HeroGraph() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -47,7 +27,7 @@ export function HeroGraph() {
     const prefersReducedMotion = window.matchMedia(
       '(prefers-reduced-motion: reduce)',
     ).matches;
-    const nodes = BASE_NODES.map((node, index) => ({
+    const nodes: GraphNode[] = graphNodes.map((node, index) => ({
       ...node,
       ph: index * 0.9,
     }));
@@ -81,6 +61,9 @@ export function HeroGraph() {
       const cx = width / 2;
       const cy = height * 0.48;
       const spread = Math.min(width, height) * 0.26;
+      // Full size from 480px, the desktop height. Smaller on phones, where
+      // full-size nodes would cover each other and their labels.
+      const nodeScale = Math.min(1, Math.min(width, height) / 480);
       const layout = [
         { x: 0.94, y: 0.1 },
         { x: 0.9, y: 0.88 },
@@ -96,6 +79,7 @@ export function HeroGraph() {
         node.by = cy + point.y * spread;
         node.x = node.bx;
         node.y = node.by;
+        node.r = graphNodes[index]!.r * nodeScale;
       });
 
       draw(prefersReducedMotion ? 1 : 0);
@@ -145,7 +129,7 @@ export function HeroGraph() {
         }
       });
 
-      EDGES.forEach(([a, b]) => {
+      graphEdges.forEach(([a, b]) => {
         const na = nodes[a]!;
         const nb = nodes[b]!;
         if (na.x == null || na.y == null || nb.x == null || nb.y == null)
