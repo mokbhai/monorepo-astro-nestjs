@@ -51,7 +51,7 @@ When adding shared test dependencies, prefer catalog entries in `pnpm-workspace.
 2. Search existing tests and scripts with `rg` before adding new conventions.
 3. Choose the narrowest layer from the decision rules.
 4. Add only the dependencies required for that layer. Do not introduce Jest, Cypress, Selenium, or MSW unless there is a concrete project need that Vitest/Testing Library/Playwright does not cover.
-5. Add or update the package `test` script so `turbo test` can discover it. Preserve the root `pnpm test` aggregation behavior.
+5. Add or update the package `test` script so `turbo test` can discover it. Do not build in that script: Turbo builds the workspace first, and a rebuild during parallel tests can delete a `dist/` another task is reading. Run one workspace with `pnpm turbo test --filter=<workspace-name>`. Preserve the root `pnpm test` aggregation behavior.
 6. Keep fixtures small and explicit. Prefer builders/helpers only after two or more tests duplicate meaningful setup.
 7. Test public behavior and contracts. Avoid assertions on React state internals, implementation-only class names, generated IDs, or incidental ordering unless that ordering is a contract.
 8. Make tests deterministic under retries and parallel runs. Isolate env vars, mock clocks/randomness when needed, close Nest apps, and avoid shared mutable global state.

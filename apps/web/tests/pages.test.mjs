@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'astro';
 import { JSDOM } from 'jsdom';
 
-// Turbo does not build this app before its tests, so build the pages here.
-// A static build goes through the real routing, which is what sets the locale.
+// The app's normal build renders pages on request, so build static ones here, in
+// a separate directory. This goes through the real routing, which sets the locale.
 const appDir = fileURLToPath(new URL('..', import.meta.url));
 const pages = [
   { route: '/', file: 'index.html', locale: 'en' },
