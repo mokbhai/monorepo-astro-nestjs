@@ -8,7 +8,14 @@ import { pathToFileURL } from 'node:url';
 
 const WEB_APP_DIRECTORIES = ['apps/web', 'apps/secondary-web', 'apps/web-host'];
 
-const OBSOLETE_TEST_FILE = 'tests/root-start-scripts.test.mjs';
+// Root tests that only make sense while the bundled web apps exist. Put checks
+// that must keep running in an API-only project in another test file.
+const WEB_ONLY_TEST_FILES = [
+  'tests/root-start-scripts.test.mjs',
+  'tests/build-frontends.test.mjs',
+  'tests/web-apps-guardrails.test.mjs',
+  'tests/after-web-apps-removal.test.mjs',
+];
 
 const REMOVED_WORKSPACE_NAMES = [
   '@workspace-starter/web',
@@ -97,7 +104,7 @@ volumes:
   postgres_data:
 `;
 
-const KNOWN_DOCKER_COMPOSE = `services:
+export const KNOWN_DOCKER_COMPOSE = `services:
 ${POSTGRES_DOCKER_COMPOSE_SERVICE}${WEB_HOST_DOCKER_COMPOSE_SERVICE}${POSTGRES_DOCKER_COMPOSE_VOLUME.trimStart()}`;
 
 const API_AND_POSTGRES_DOCKER_COMPOSE = `services:
@@ -123,15 +130,15 @@ function cloneJson(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-function removeObsoleteTestArgument(command) {
-  if (!command.includes(OBSOLETE_TEST_FILE)) {
-    return command;
-  }
-
-  return command
-    .replace(new RegExp(`\\s+${escapeRegExp(OBSOLETE_TEST_FILE)}`, 'g'), '')
-    .replace(new RegExp(`${escapeRegExp(OBSOLETE_TEST_FILE)}\\s+`, 'g'), '')
-    .replace(OBSOLETE_TEST_FILE, '');
+function removeWebOnlyTestArguments(command) {
+  return WEB_ONLY_TEST_FILES.reduce(
+    (updated, testFile) =>
+      updated.replace(
+        new RegExp(`\\s+${escapeRegExp(testFile)}(?=\\s|$)`, 'g'),
+        '',
+      ),
+    command,
+  );
 }
 
 function escapeRegExp(value) {
@@ -145,7 +152,7 @@ function updateRootPackageForRemovedWebApps(rootPackage) {
 
   for (const [scriptName, command] of Object.entries(scripts)) {
     if (scriptName === 'test' && typeof command === 'string') {
-      const updatedTestCommand = removeObsoleteTestArgument(command);
+      const updatedTestCommand = removeWebOnlyTestArguments(command);
       if (updatedTestCommand !== command) {
         scripts.test = updatedTestCommand;
         scriptChanges.push({
@@ -274,25 +281,15 @@ export async function removeTemplateWebApps({ repoDir, dryRun = false }) {
     updateRootPackageForRemovedWebApps(rootPackage);
   const fileChanges = await planDockerComposeChanges(repoDir);
 
-  const obsoleteTestPath = path.join(repoDir, OBSOLETE_TEST_FILE);
-  if (await pathExists(obsoleteTestPath)) {
-    fileChanges.push({
-      relativePath: OBSOLETE_TEST_FILE,
-      action: 'delete',
-    });
-  }
-
   // The frontend build/stage helper only serves the bundled frontends, so it
-  // is removed alongside them.
-  const frontendBuildScriptPath = path.join(
-    repoDir,
+  // is removed alongside them and their tests.
+  for (const relativePath of [
+    ...WEB_ONLY_TEST_FILES,
     FRONTEND_BUILD_SCRIPT_FILE,
-  );
-  if (await pathExists(frontendBuildScriptPath)) {
-    fileChanges.push({
-      relativePath: FRONTEND_BUILD_SCRIPT_FILE,
-      action: 'delete',
-    });
+  ]) {
+    if (await pathExists(path.join(repoDir, relativePath))) {
+      fileChanges.push({ relativePath, action: 'delete' });
+    }
   }
 
   const existingDirectories = [];
@@ -334,6 +331,11 @@ function parseArgs(argv) {
 
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
+
+    // pnpm forwards the separator in `pnpm template:remove-web-apps -- --yes`.
+    if (argument === '--') {
+      continue;
+    }
 
     if (argument === '--dry-run') {
       options.dryRun = true;

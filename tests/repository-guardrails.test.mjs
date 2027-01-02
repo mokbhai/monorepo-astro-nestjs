@@ -1,52 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  cp,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  stat,
-  symlink,
-  writeFile,
-} from 'node:fs/promises';
+import { cp, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import {
+  PRIVATE_REGISTRY_CREDENTIALS,
+  listPackageJsonFiles,
+  readJson,
+  readText,
+  rootDir,
+} from './helpers/repository.mjs';
 
-const rootDir = new URL('../', import.meta.url);
 const execFileAsync = promisify(execFile);
-
-async function readText(relativePath) {
-  return readFile(new URL(relativePath, rootDir), 'utf8');
-}
-
-async function readJson(relativePath) {
-  return JSON.parse(await readText(relativePath));
-}
-
-async function listPackageJsonFiles(directory) {
-  let entries;
-  try {
-    entries = await readdir(new URL(`${directory}/`, rootDir), {
-      withFileTypes: true,
-    });
-  } catch (error) {
-    // `template-workspace-changes` allows removing workspaces, so only a
-    // genuinely missing directory is skipped, not any other failure.
-    if (error?.code === 'ENOENT') {
-      return [];
-    }
-    throw error;
-  }
-
-  return entries
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => `${directory}/${entry.name}/package.json`);
-}
 
 test('root exposes repository guardrail scripts with pinned tooling', async () => {
   const pkg = await readJson('package.json');
@@ -147,58 +116,10 @@ test('build-and-publish workflow is manual, configurable, and publish-only', asy
   assert.doesNotMatch(workflow, /^\s{2}deploy:/m);
 });
 
-test('web-host uses the selected primary frontend at build time and runtime', async () => {
-  const dockerfile = await readText('apps/web-host/Dockerfile');
-
-  assert.match(dockerfile, /ARG PRIMARY_FRONTEND=web/);
-  assert.match(dockerfile, /ENV PRIMARY_FRONTEND=\$\{PRIMARY_FRONTEND\}/);
-  assert.doesNotMatch(dockerfile, /ENV PRIMARY_FRONTEND=web/);
-});
-
-test('deployment is convention-driven by apps/<name>/Dockerfile', async () => {
-  // Frontends are aggregated behind web-host, so they ship no individual
-  // Dockerfile; web-host and the api do.
-  assert.equal(
-    await stat(new URL('apps/web/Dockerfile', rootDir))
-      .then(() => true)
-      .catch(() => false),
-    false,
-    'apps/web should not have its own Dockerfile (it is bundled by web-host)',
-  );
-  await stat(new URL('apps/web-host/Dockerfile', rootDir));
+test('api ships its own image and production start script', async () => {
   await stat(new URL('apps/api/Dockerfile', rootDir));
-});
-
-test('combined web-host image deploys API, frontend, and migration runtime dependencies', async () => {
-  const [dockerfile, entrypoint, manifest] = await Promise.all([
-    readText('apps/web-host/Dockerfile'),
-    readText('apps/web-host/docker-entrypoint.sh'),
-    readJson('apps/web-host/package.json'),
-  ]);
-
-  assert.equal(manifest.dependencies['@workspace-starter/api'], 'workspace:*');
-  assert.equal(manifest.dependencies['@workspace-starter/web'], 'workspace:*');
-  assert.match(
-    dockerfile,
-    /pnpm deploy --legacy --filter @workspace-starter\/web-host --prod --ignore-scripts \/app/,
-  );
-  assert.match(dockerfile, /COPY --from=build --chown=node:node \/app \/app/);
-  assert.match(dockerfile, /CMD \["\/usr\/local\/bin\/web-host-entrypoint"\]/);
-  const migrateIndex = entrypoint.indexOf('prisma migrate deploy');
-  const hostIndex = entrypoint.indexOf('exec node /app/dist/server.js');
-  assert.notEqual(migrateIndex, -1);
-  assert.notEqual(hostIndex, -1);
-  assert.ok(migrateIndex < hostIndex);
-  // web-host re-links its @workspace-starter/api workspace dependency as a
-  // plain dependency of the deploy root, so the api's own schema (and its
-  // node_modules/.bin) land under node_modules/@workspace-starter/api
-  // rather than at the deploy root itself.
-  assert.match(entrypoint, /node_modules\/@workspace-starter\/api/);
-  // `pnpm deploy` discards the Prisma Client generated during the build (it
-  // re-links node_modules from the store), so the image must regenerate it
-  // against the deployed tree — commit 81417a8's second defect was exactly
-  // this step silently missing.
-  assert.match(dockerfile, /prisma generate/);
+  const manifest = await readJson('apps/api/package.json');
+  assert.equal(manifest.scripts?.start, 'node dist/main');
 });
 
 test('api production startup applies migrations before starting the server', async () => {
@@ -216,7 +137,7 @@ test('api production startup applies migrations before starting the server', asy
   // apps/api is its own deploy root (see Dockerfile), so its schema and
   // node_modules/.bin already live at $PWD (WORKDIR /app) — a `cd` into a
   // nested package isn't needed here the way it is in the web-host
-  // entrypoint above, but this deliberately does not forbid one (e.g. an
+  // entrypoint, but this deliberately does not forbid one (e.g. an
   // explicit `cd -P /app`): that form is strictly safer against a changed
   // WORKDIR than relying on it implicitly, so the real invariant to assert
   // is what actually matters for safety — migrations run before the server
@@ -230,7 +151,7 @@ test('api production startup applies migrations before starting the server', asy
     /\|\||;/,
     'migration failure must stop startup',
   );
-  // Same rationale as the web-host Dockerfile test above: `pnpm deploy`
+  // Same rationale as the web-host Dockerfile test: `pnpm deploy`
   // discards the build-time Prisma Client, so the image must regenerate it.
   assert.match(dockerfile, /prisma generate/);
 });
@@ -324,7 +245,7 @@ test('api production deploy includes a runnable Prisma migration artifact', asyn
     // `--version`), so this deliberately runs with no `DATABASE_URL` set at
     // all — proving the fallback, not just that a value happens to be
     // present. `--version` never connects to a database. No `cd` is needed
-    // (unlike the web-host case elsewhere in this file) because apps/api is
+    // (unlike in web-host's entrypoint) because apps/api is
     // the deploy root itself.
     const envWithoutDatabaseUrl = { ...process.env };
     delete envWithoutDatabaseUrl.DATABASE_URL;
@@ -532,79 +453,6 @@ test('workspace package manifests keep shared graph invariants', async () => {
   }
 });
 
-async function isAstroApp(appName) {
-  // Detect Astro apps structurally (presence of an astro config file) rather
-  // than by name, so this keeps working if apps are added, renamed, or
-  // removed. Match the filename pattern instead of enumerating extensions so
-  // less common ones (`.mts`, `.cts`) are covered too.
-  const appDirEntries = await readdir(new URL(`apps/${appName}/`, rootDir), {
-    withFileTypes: true,
-  }).catch(() => []);
-
-  return appDirEntries.some(
-    (entry) => entry.isFile() && /^astro\.config\./.test(entry.name),
-  );
-}
-
-// `apps/web-host` serves other apps' built output out of its own deployed
-// `node_modules`. Astro's SSR build externalizes the local `packages/*`
-// libraries and `react`/`react-dom` rather than bundling them, and the built
-// `dist/server` is copied under web-host's directory tree (see
-// `scripts/build-frontends.mjs`), so Node resolves those bare imports from
-// web-host's top-level `node_modules`. They must therefore be declared there.
-//
-// The embedded `@workspace-starter/api` is different: it is a real pnpm
-// dependency and resolves its own dependencies (`@workspace-starter/db`
-// included) from its own linkage, so mirroring those is not required.
-//
-// This mirror has silently drifted before, with `pnpm build`, `typecheck`,
-// `test`, and CI all green, and only failed at container runtime.
-test('web-host mirrors the local package, react, and react-dom dependencies that Astro SSR output externalizes from its deploy root', async () => {
-  const appNames = (
-    await readdir(new URL('apps/', rootDir), { withFileTypes: true })
-  )
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .filter((appName) => appName !== 'web-host');
-
-  const sharedPackageNames = new Set(
-    await Promise.all(
-      (await listPackageJsonFiles('packages')).map(
-        async (file) => (await readJson(file)).name,
-      ),
-    ),
-  );
-  const webHostManifest = await readJson('apps/web-host/package.json');
-  const webHostDependencies = webHostManifest.dependencies ?? {};
-
-  for (const appName of appNames) {
-    if (!(await isAstroApp(appName))) {
-      continue;
-    }
-
-    const manifest = await readJson(`apps/${appName}/package.json`);
-    const dependencies = manifest.dependencies ?? {};
-
-    for (const [dependencyName, version] of Object.entries(dependencies)) {
-      const isResolvedFromWebHostDeployRoot =
-        sharedPackageNames.has(dependencyName) ||
-        dependencyName === 'react' ||
-        dependencyName === 'react-dom';
-
-      if (!isResolvedFromWebHostDeployRoot) {
-        continue;
-      }
-
-      assert.equal(
-        webHostDependencies[dependencyName],
-        version,
-        `apps/web-host must declare ${dependencyName}@${version} in dependencies ` +
-          `(apps/${appName}'s Astro SSR output resolves it from web-host's own node_modules at runtime)`,
-      );
-    }
-  }
-});
-
 test('root Turbo invocations reference configured tasks', async () => {
   const [pkg, turbo] = await Promise.all([
     readJson('package.json'),
@@ -628,7 +476,6 @@ test('installs and image builds need no private registry credentials', async () 
       '.npmrc',
       'pnpm-workspace.yaml',
       'apps/api/Dockerfile',
-      'apps/web-host/Dockerfile',
       'docker-compose.yml',
       '.github/workflows/ci.yml',
       '.github/workflows/build-and-publish.yml',
@@ -636,10 +483,7 @@ test('installs and image builds need no private registry credentials', async () 
   );
 
   for (const content of files) {
-    assert.doesNotMatch(
-      content,
-      /npm\.pkg\.github\.com|NODE_AUTH_TOKEN|node_auth_token|_authToken/,
-    );
+    assert.doesNotMatch(content, PRIVATE_REGISTRY_CREDENTIALS);
   }
 
   // The api image installs before copying the source tree, so the local

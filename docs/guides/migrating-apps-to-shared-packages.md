@@ -599,7 +599,7 @@ note that no app here currently depends on it) to an Astro app the host
 serves, that host needs it mirrored the same way.
 
 Copy the guardrail test that catches this automatically:
-[`tests/repository-guardrails.test.mjs`](../../tests/repository-guardrails.test.mjs),
+[`tests/web-apps-guardrails.test.mjs`](../../tests/web-apps-guardrails.test.mjs),
 specifically the test named `'web-host mirrors the @jainparichay/*, react,
 and react-dom dependencies that Astro SSR output externalizes from its
 deploy root'`. It derives the set of Astro apps a host stages (structurally,
