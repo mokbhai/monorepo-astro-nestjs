@@ -27,7 +27,7 @@
     "build": "tsup",
     "typecheck": "tsc --noEmit",
     "lint": "eslint \"src/**/*.ts\"",
-    "test": "pnpm build && node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs"
   },
   "peerDependencies": {
     "@prisma/adapter-pg": "^7.0.0"

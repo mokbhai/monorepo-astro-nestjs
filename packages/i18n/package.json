@@ -21,7 +21,7 @@
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc --noEmit",
     "lint": "eslint \"src/**/*.ts\"",
-    "test": "pnpm build && node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs"
   },
   "devDependencies": {
     "@workspace-starter/config-typescript": "workspace:*",

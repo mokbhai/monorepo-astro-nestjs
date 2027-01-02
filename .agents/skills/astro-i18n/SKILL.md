@@ -37,6 +37,6 @@ pnpm --filter @workspace-starter/web typecheck
 pnpm --filter @workspace-starter/web lint
 ```
 
-Changes to the helper package are checked with `pnpm --filter @workspace-starter/i18n test`.
+Changes to the helper package are checked with `pnpm turbo test --filter=@workspace-starter/i18n`, which builds the package first.
 
 Run `pnpm build` when routing config, workspace package exports, or locale-dependent rendering changes.

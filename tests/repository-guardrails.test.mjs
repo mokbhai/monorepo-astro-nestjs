@@ -453,6 +453,33 @@ test('workspace package manifests keep shared graph invariants', async () => {
   }
 });
 
+// Turbo runs tests in parallel. A `test` script that rebuilds its own workspace
+// deletes a `dist/` that another task may be reading, which made `pnpm verify`
+// fail at random. Turbo has to do that build, once, before the tests.
+test('package tests leave building to Turbo', async () => {
+  const turbo = await readJson('turbo.json');
+  assert.ok(
+    turbo.tasks?.test?.dependsOn?.includes('build'),
+    'turbo.json should build a workspace before running its tests',
+  );
+
+  const packageFiles = [
+    ...(await listPackageJsonFiles('apps')),
+    ...(await listPackageJsonFiles('packages')),
+  ];
+  for (const file of packageFiles) {
+    const { scripts = {} } = await readJson(file);
+    for (const scriptName of ['pretest', 'test', 'posttest']) {
+      const command = scripts[scriptName] ?? '';
+      assert.ok(
+        !/\bbuild\b/.test(command) &&
+          !(scripts.build && command.includes(scripts.build)),
+        `${file} should not build in its ${scriptName} script: ${command}`,
+      );
+    }
+  }
+});
+
 test('root Turbo invocations reference configured tasks', async () => {
   const [pkg, turbo] = await Promise.all([
     readJson('package.json'),

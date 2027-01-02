@@ -41,7 +41,7 @@ Write TypeScript/TSX ES modules with two-space indentation, single quotes, and s
 
 ## Testing Guidelines
 
-Root tests use `node:test` with `node:assert/strict`; add repository behavior tests under `tests/*.test.mjs`. Package tests belong in the relevant workspace and should expose a `test` script for `turbo test`.
+Root tests use `node:test` with `node:assert/strict`; add repository behavior tests under `tests/*.test.mjs`. Package tests belong in the relevant workspace and should expose a `test` script for `turbo test`. That script must not build its own workspace; Turbo does it first. Run one workspace's tests with `pnpm turbo test --filter=<workspace-name>`.
 
 ## Task Completion Requirements
 
